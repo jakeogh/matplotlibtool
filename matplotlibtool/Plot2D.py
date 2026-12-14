@@ -317,10 +317,6 @@ class Plot2D(QMainWindow):
         # dragging watches for this and asks again with the latest position
         # when the outstanding frame lands.
         self.draw_in_flight = False
-        # A drag redraws as fast as it can and none of those frames is looked
-        # at for longer than the next one takes, so they are drawn from fewer
-        # points. The frame after the gesture ends is the one that is read.
-        self.interacting = False
         _draw_idle = self.canvas.draw_idle
 
         def _tracked_draw_idle() -> None:
@@ -825,6 +821,14 @@ class Plot2D(QMainWindow):
             if plot.auto_size:
                 self.control_bar_manager.set_point_size(plot.size)
                 return
+
+    @property
+    def interacting(self) -> bool:
+        """A drag or a turn of the wheel is under way. It redraws as fast as
+        it can and none of its frames is looked at for longer than the next
+        one takes, so they are drawn from fewer points. The frame after the
+        gesture ends is the one that is read."""
+        return self.interactions.panning or self.interactions.wheeling
 
     def _update_plot(self):
         """Re-render all plots at the current view bounds."""

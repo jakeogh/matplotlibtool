@@ -5,10 +5,17 @@ from matplotlib.axes import Axes
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.patches import Rectangle
 from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QTimer
 
 from .MouseMode import MouseMode
 from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
+
+# A turn of the wheel is a run of steps with nothing to say it has ended, so
+# it ends once this long passes with no step and no frame landing. Counting
+# from the frame as well matters: steps that arrive while a frame is drawn
+# are delivered after it, and must not find the turn already over.
+WHEEL_IDLE_MS = 250
 
 
 class Plot2DInteractions:
@@ -43,6 +50,12 @@ class Plot2DInteractions:
         self._pan_start_pixel: tuple[float, float] | None = None
         self._pan_start_xlim: tuple[float, float] | None = None
         self._pan_start_ylim: tuple[float, float] | None = None
+
+        self.wheeling = False
+        self._wheel_idle = QTimer(viewer)
+        self._wheel_idle.setSingleShot(True)
+        self._wheel_idle.setInterval(WHEEL_IDLE_MS)
+        self._wheel_idle.timeout.connect(self._end_wheel)
 
         self.mouse_mode = MouseMode.ZOOM
         self.drawing_zoom_box = False
@@ -187,7 +200,20 @@ class Plot2DInteractions:
         new_ylim = self._zoomed(ylim, mouse_frac_y, zoom_factor) if over_y else ylim
 
         self.viewer.keyboard_manager.clear_input_state()
+        self.wheeling = True
         self.viewer.set_view(new_xlim, new_ylim, coalesce=True)
+        self._wheel_idle.start()
+
+    def _end_wheel(self) -> None:
+        """The wheel has stopped, so the frame on screen is the one that is
+        read: drawn again from everything the budget allows, unless the turn's
+        budget already drew all of it. A drag still under way draws its own on
+        release."""
+        self.wheeling = False
+        if self.panning:
+            return
+        if self.viewer.renderer.would_draw_more(self.viewer.max_display_points):
+            self.viewer.request_render()
 
     @staticmethod
     def _zoomed(
@@ -222,7 +248,6 @@ class Plot2DInteractions:
 
         if (is_middle or is_shift_left or is_pan_mode_left) and event.inaxes is not None:
             self.panning = True
-            self.viewer.interacting = True
             self._pan_target = None
             self._pan_applied = None
             self._pan_start_pixel = (event.x, event.y)
@@ -273,9 +298,13 @@ class Plot2DInteractions:
         self.viewer.set_view(*self._pan_target, record=False)
 
     def on_draw_finished(self) -> None:
-        """A frame landed, so the mouse may have moved on since it was asked for."""
+        """A frame landed, so the mouse may have moved on since it was asked
+        for, and a turn of the wheel is not over until it has been quiet
+        since."""
         if self.panning:
             self._apply_pan_target()
+        if self.wheeling:
+            self._wheel_idle.start()
 
     def on_mouse_release(self, event):
         if self.drawing_zoom_box:
@@ -283,7 +312,6 @@ class Plot2DInteractions:
             return
         if self.panning:
             self.panning = False
-            self.viewer.interacting = False
             # the frame that gets read is this one, so it is drawn from
             # everything the budget allows and from where the mouse stopped
             if self._pan_target is not None and self._pan_target != self._pan_applied:

@@ -49,16 +49,24 @@ AUTO_SIZE_MAX = 144.0   # 12 point diameter
 # view is drawn as its extremes.
 MIN_DISPLAY_POINTS = 2_000
 
-# A frame drawn while the mouse is still moving is replaced before anyone
-# reads it, so it is drawn from fewer points. The figure itself costs about as
-# much as tens of thousands of points, so this is worth roughly a halving of
-# the frame and no more; the rest of making a drag follow the mouse is not
-# letting frames queue behind it.
+# A frame drawn mid gesture, a drag or a turn of the wheel, is replaced before
+# anyone reads it, so it is drawn from fewer points. The figure itself costs
+# about as much as tens of thousands of points, so this is worth roughly a
+# halving of the frame and no more; the rest of making a drag follow the mouse
+# is not letting frames queue behind it.
 INTERACTIVE_DIVISOR = 8
 INTERACTIVE_DISPLAY_POINTS = 5_000
 
 # where on its colormap a coloured plot drawn as extremes takes its one colour
 BAND_COLOR_AT = 0.5
+
+
+def plot_budget(max_display_points: int, drawn_plots: int) -> int:
+    """The points each visible plot may draw as points: its share of the
+    view's, and never fewer than MIN_DISPLAY_POINTS."""
+    if not drawn_plots:
+        return max_display_points
+    return max(MIN_DISPLAY_POINTS, max_display_points // drawn_plots)
 
 
 def auto_point_size(ax, drawn_count: int) -> float:
@@ -121,6 +129,30 @@ class Matplotlib2DRenderer:
         self._batch_solid_line_collection: LineCollection | None = None
         self._batch_colored_line_collection: LineCollection | None = None
         self._band_artists: list = []
+        # the last render's per plot budget, how many plots shared it, and
+        # what each plot wanted of it: the points it would have drawn with no
+        # budget, and whether it is ascending, so drawn as its extremes past
+        # the budget rather than strided
+        self._budget = 0
+        self._drawn_plots = 0
+        self._wanted: list[tuple[int, bool]] = []
+
+    def would_draw_more(self, max_display_points: int) -> bool:
+        """Whether the last render, given max_display_points, would have drawn
+        some plot from more of its points.
+
+        A plot inside its budget was drawn whole. Past it, an ascending plot
+        is drawn as its extremes, which a larger budget changes only by taking
+        the plot whole, and a cloud is strided, which any larger budget thins
+        less.
+        """
+        larger = plot_budget(max_display_points, self._drawn_plots)
+        if larger <= self._budget:
+            return False
+        return any(
+            wanted > self._budget and (not ascending or wanted <= larger)
+            for wanted, ascending in self._wanted
+        )
 
     def render(
         self,
@@ -157,11 +189,10 @@ class Matplotlib2DRenderer:
         rasterized = not disable_antialiasing
 
         drawn_plots = sum(1 for plot in plots if plot.visible and plot.count > 0)
-        budget = (
-            max(MIN_DISPLAY_POINTS, max_display_points // drawn_plots)
-            if drawn_plots
-            else max_display_points
-        )
+        budget = plot_budget(max_display_points, drawn_plots)
+        self._budget = budget
+        self._drawn_plots = drawn_plots
+        self._wanted = []
 
         # first pass: what each visible plot shows. The auto marker size
         # comes from the x extent of the view alone, counted without the
@@ -186,6 +217,7 @@ class Matplotlib2DRenderer:
                 x = taken.x + plot.offset_x
                 y = plot.display_y(taken.y)
                 keep = np.flatnonzero((y >= cy0) & (y <= cy1))
+                self._wanted.append((n if source.ascending else keep.size, source.ascending))
                 if keep.size > budget:
                     # a cloud that is not a function of x has no extremes
                     # along it to draw instead; it is strided, as it is
@@ -198,6 +230,7 @@ class Matplotlib2DRenderer:
                 in_view = (x >= view_xlim[0]) & (x <= view_xlim[1]) & (y >= view_ylim[0]) & (y <= view_ylim[1])
                 shown.append(Points(x=x, y=y, color=color, in_view=in_view))
             else:
+                self._wanted.append((n, True))
                 band = source.band(x0, x1, columns)
                 low, high = plot.display_span(band.low, band.high)
                 if plot.draw_lines:
