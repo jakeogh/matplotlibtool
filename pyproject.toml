@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "matplotlibtool"
-version = "1!0.0.1798149569"
+version = "1!0.0.1798150695"
 description = "2D and 3D matplotlib plotting lib for structured arrays"
 authors = [
     { name = "Justin Keogh", email = "github.com@v6y.net" },
@@ -15,10 +15,10 @@ dependencies = [
     "numpy",
     "pint",
     "vispy",
-    "asserttool @ git+https://github.com/jakeogh/asserttool@41fcd55b70349ba977f0af9e7081a49961576a8d",
-    "click-auto-help @ git+https://github.com/jakeogh/click-auto-help@3bddf633cb62ada70968ac16aea5a6c484e6459b",
+    "asserttool @ git+https://github.com/jakeogh/asserttool@1d743e1ec937d78aa668fcfd8f2e8fbf0b7c5dde",
+    "click-auto-help @ git+https://github.com/jakeogh/click-auto-help@8457eb865adf1a487c345f91b218503394eeae08",
     "clicktool @ git+https://github.com/jakeogh/clicktool@654c8b182bb8abe07e62c80531b562d5a742fdaf",
-    "configtool @ git+https://github.com/jakeogh/configtool@cd1147be2b7adcafba4bf6d6492a7dda63055781",
+    "configtool @ git+https://github.com/jakeogh/configtool@07fb1245dee414e9fd5a92a8dc6d602a88246d98",
     "pyfft @ git+https://github.com/jakeogh/pyfft@7003b427a34d08c7055bd527ca8356081ea77f55",
     "iiosuite @ git+ssh://git@github.com/DentonGroup/iiosuite@8a3d65423e5bf9953f846f9d25ae04bcbfa99d58",
 ]
